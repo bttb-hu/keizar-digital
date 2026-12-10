@@ -784,3 +784,416 @@ button.secondary-button {
     font-size: 10px;
   }
 }
+
+
+
+/* =========================================
+   Keizar Digital v0.5 - Match UI
+   ========================================= */
+
+/* Match progress */
+
+.match-progress {
+  margin-bottom: 20px;
+}
+
+.round-grid {
+  display: grid;
+  grid-template-columns:
+    repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.round-card {
+  min-width: 0;
+  padding: 14px;
+  background: #1b1723;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+.round-card.round-active {
+  background: #30253d;
+  border-color: var(--accent);
+}
+
+.round-card.round-completed {
+  background: #202b25;
+  border-color: #39754e;
+}
+
+.round-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.round-card-heading strong {
+  font-size: 14px;
+}
+
+.round-state {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.round-active .round-state {
+  color: var(--accent);
+}
+
+.round-completed .round-state {
+  color: var(--green);
+}
+
+.match-score-strip {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 24px;
+  margin-top: 16px;
+  padding: 12px;
+  background: #1b1723;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.match-score-strip span {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.match-score-strip strong {
+  color: var(--accent);
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+}
+
+
+/* Player identity */
+
+.player-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.player-identity strong {
+  font-size: 14px;
+}
+
+.player-identity small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.player-heading .winner-badge {
+  max-width: 88px;
+  text-align: center;
+  line-height: 1.4;
+}
+
+.player-match-stats {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.player-match-stats strong {
+  color: var(--accent);
+}
+
+
+/* First round result */
+
+.round-transition {
+  margin-bottom: 16px;
+  padding: 20px;
+  background: #242d26;
+  border-color: #39754e;
+}
+
+.round-transition .eyebrow {
+  color: var(--green);
+}
+
+.round-transition h2 {
+  margin-bottom: 8px;
+  color: var(--green);
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+
+.result-score-grid {
+  display: grid;
+  grid-template-columns:
+    repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+
+.result-score-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 16px 10px;
+  background: #1b1723;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  text-align: center;
+}
+
+.result-score-card strong {
+  font-size: 14px;
+}
+
+.result-score-card small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.result-score-value {
+  color: var(--accent);
+  font-size: 36px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.result-capture-value {
+  margin-top: 8px;
+  color: #eeeaf5;
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.result-score-card.result-winner {
+  background: #1d3929;
+  border-color: var(--green);
+}
+
+.result-winner .result-score-value {
+  color: var(--green);
+}
+
+
+/* Round color swap */
+
+.color-swap {
+  margin: 16px 0;
+  padding: 14px;
+  background: #1b1723;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+.color-swap > strong {
+  display: block;
+  margin-bottom: 10px;
+  color: var(--accent);
+  font-size: 13px;
+}
+
+.color-swap-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 0;
+  font-size: 13px;
+}
+
+.color-swap-row + .color-swap-row {
+  border-top: 1px solid var(--border);
+}
+
+.color-swap-values {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.next-round-button {
+  width: 100%;
+  margin-top: 14px;
+  padding: 13px 18px;
+  background: #245537;
+  color: #dcfce7;
+  border: 1px solid var(--green);
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.next-round-button:hover {
+  filter: brightness(1.2);
+}
+
+
+/* Final match result */
+
+.match-result {
+  margin-bottom: 16px;
+  padding: 24px;
+  background: #242d26;
+  border-color: var(--green);
+  text-align: center;
+}
+
+.match-result .eyebrow {
+  color: var(--green);
+}
+
+.match-result-icon {
+  margin: 8px 0;
+  color: var(--yellow);
+  font-size: 48px;
+  line-height: 1;
+}
+
+.match-result h2.match-result-title {
+  margin: 12px 0 8px;
+  color: var(--green);
+  font-size: clamp(20px, 3vw, 28px);
+  letter-spacing: -0.03em;
+}
+
+.match-result.match-draw {
+  background: #30283b;
+  border-color: var(--accent);
+}
+
+.match-draw .eyebrow,
+.match-draw .match-result-icon,
+.match-draw h2.match-result-title {
+  color: var(--accent);
+}
+
+.match-draw .next-round-button {
+  background: #513969;
+  border-color: var(--accent);
+  color: #f5efff;
+}
+
+
+/* Round history navigation */
+
+.history-round-tabs {
+  display: grid;
+  grid-template-columns:
+    repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.history-round-tab {
+  padding: 8px 10px;
+  background: #1b1723;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.history-round-tab:not(:disabled):hover {
+  background: #30253d;
+}
+
+.history-round-tab.history-round-active {
+  background: #513969;
+  border-color: var(--accent);
+  color: #f5efff;
+}
+
+.history-round-tab:disabled {
+  opacity: 0.4;
+}
+
+.history-player {
+  min-width: 10px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+
+/* Responsive match UI */
+
+@media (max-width: 760px) {
+  .match-progress {
+    margin-bottom: 16px;
+  }
+
+  .round-card {
+    padding: 12px;
+  }
+
+  .match-result,
+  .round-transition {
+    padding: 16px;
+  }
+
+  .player-heading {
+    flex-wrap: wrap;
+  }
+
+  .player-heading .winner-badge {
+    max-width: none;
+  }
+
+  .result-score-value {
+    font-size: 30px;
+  }
+}
+
+@media (max-width: 480px) {
+  .round-grid {
+    gap: 8px;
+  }
+
+  .round-card {
+    padding: 10px;
+  }
+
+  .round-card-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .match-score-strip {
+    gap: 14px;
+  }
+
+  .match-score-strip span {
+    font-size: 11px;
+  }
+
+  .match-score-strip strong {
+    font-size: 22px;
+  }
+
+  .color-swap-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .result-score-grid {
+    gap: 8px;
+  }
+
+  .result-score-card {
+    padding: 12px 8px;
+  }
+}

@@ -2,10 +2,20 @@
 import { useMemo, useState } from 'react';
 
 import {
-  applyMove,
-  createGame,
-  getGameLegalMoves,
-} from './engine/game-state';
+  applyMatchMove,
+  createMatch,
+  getMatchLegalMoves,
+  getPlayerColor,
+  getPlayerId,
+  startNextRound,
+} from './engine/match-state';
+
+import type {
+  MatchState,
+  MatchWinReason,
+  PlayerId,
+  RoundNumber,
+} from './engine/match-state';
 
 import type {
   GameState,
@@ -20,6 +30,13 @@ import type {
 } from './engine/types';
 
 const DEFAULT_SEED = 20261210;
+
+const PLAYER_IDS: PlayerId[] = [
+  'PLAYER_A',
+  'PLAYER_B',
+];
+
+const ROUND_NUMBERS: RoundNumber[] = [1, 2];
 
 const tileSymbols: Record<TileType, string> = {
   KING: '♚',
@@ -40,6 +57,18 @@ const winReasonLabels: Record<WinReason, string> = {
     'The Keizár owner has no legal moves.',
 };
 
+const matchWinReasonLabels: Record<
+  MatchWinReason,
+  string
+> = {
+  ROUND_WINS:
+    'Both rounds won by the same player.',
+  CAPTURE_COUNT:
+    'Equal round wins. Total captures decide.',
+  DRAW:
+    'Equal round wins and total captures.',
+};
+
 function samePosition(
   first: Position | null,
   second: Position,
@@ -58,16 +87,27 @@ function coordinate(position: Position): string {
   );
 }
 
-function playerName(color: PlayerColor): string {
+function colorName(color: PlayerColor): string {
   return color === 'WHITE' ? 'White' : 'Black';
 }
 
-function movementName(type: TileType): string {
-  if (type === 'PLAIN') {
-    return 'PAWN';
-  }
+function playerName(playerId: PlayerId): string {
+  return playerId === 'PLAYER_A'
+    ? 'Player A'
+    : 'Player B';
+}
 
-  return type;
+function coloredPlayerName(
+  match: MatchState,
+  color: PlayerColor,
+): string {
+  return `${playerName(
+    getPlayerId(match, color),
+  )} (${colorName(color)})`;
+}
+
+function movementName(type: TileType): string {
+  return type === 'PLAIN' ? 'PAWN' : type;
 }
 
 function countPieces(
@@ -77,6 +117,30 @@ function countPieces(
   return board.flat().filter(
     (cell) => cell.piece?.color === color,
   ).length;
+}
+
+function totalCaptures(
+  match: MatchState,
+  playerId: PlayerId,
+): number {
+  const completedCaptures =
+    match.capturedPieces[playerId];
+
+  // Completed rounds have already been aggregated.
+  // Only add the current round while it is active.
+  if (match.status !== 'PLAYING') {
+    return completedCaptures;
+  }
+
+  const color = getPlayerColor(
+    match,
+    playerId,
+  );
+
+  return (
+    completedCaptures +
+    match.game.capturedPieces[color]
+  );
 }
 
 interface BoardSquareProps {
@@ -171,27 +235,148 @@ function BoardSquare({
   );
 }
 
+interface MatchProgressProps {
+  match: MatchState;
+}
+
+function MatchProgress({
+  match,
+}: MatchProgressProps) {
+  return (
+    <section className="panel match-progress">
+      <div className="panel-heading">
+        <h2>Match progress</h2>
+
+        <span className="muted">
+          Round {match.roundNumber} of 2
+        </span>
+      </div>
+
+      <div className="round-grid">
+        {ROUND_NUMBERS.map((roundNumber) => {
+          const result = match.roundResults.find(
+            (round) =>
+              round.roundNumber === roundNumber,
+          );
+
+          const active =
+            match.status === 'PLAYING' &&
+            match.roundNumber === roundNumber;
+
+          return (
+            <div
+              key={roundNumber}
+              className={[
+                'round-card',
+                result ? 'round-completed' : '',
+                active ? 'round-active' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+            >
+              <div className="round-card-heading">
+                <strong>
+                  Round {roundNumber}
+                </strong>
+
+                <span className="round-state">
+                  {result
+                    ? 'COMPLETED'
+                    : active
+                      ? 'PLAYING'
+                      : 'PENDING'}
+                </span>
+              </div>
+
+              {result ? (
+                <>
+                  <strong className="green-text">
+                    {playerName(result.winner)}
+                    {' wins'}
+                  </strong>
+
+                  <p className="muted">
+                    Captures: A{' '}
+                    {result.capturedPieces.PLAYER_A}
+                    {' · B '}
+                    {result.capturedPieces.PLAYER_B}
+                  </p>
+
+                  <p className="muted">
+                    {result.moveCount} moves
+                  </p>
+                </>
+              ) : active ? (
+                <p className="muted">
+                  A: {colorName(
+                    match.playerColors.PLAYER_A,
+                  )}
+                  {' · B: '}
+                  {colorName(
+                    match.playerColors.PLAYER_B,
+                  )}
+                </p>
+              ) : (
+                <p className="muted">
+                  Colors will be swapped.
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="match-score-strip">
+        <span>Player A</span>
+
+        <strong>
+          {match.roundWins.PLAYER_A}
+          {' : '}
+          {match.roundWins.PLAYER_B}
+        </strong>
+
+        <span>Player B</span>
+      </div>
+    </section>
+  );
+}
+
 interface PlayerPanelProps {
-  color: PlayerColor;
-  game: GameState;
+  playerId: PlayerId;
+  match: MatchState;
 }
 
 function PlayerPanel({
-  color,
-  game,
+  playerId,
+  match,
 }: PlayerPanelProps) {
+  const game = match.game;
+
+  const color = getPlayerColor(
+    match,
+    playerId,
+  );
+
   const active =
-    game.status === 'PLAYING' &&
+    match.status === 'PLAYING' &&
     game.currentPlayer === color;
 
-  const winner = game.winner === color;
+  const roundWinner =
+    game.status === 'FINISHED' &&
+    game.winner === color;
+
+  const matchWinner =
+    match.status === 'FINISHED' &&
+    match.result?.winner === playerId;
 
   return (
     <div
       className={[
         'player-card',
         active ? 'active-player' : '',
-        winner ? 'winning-player' : '',
+        roundWinner || matchWinner
+          ? 'winning-player'
+          : '',
       ]
         .filter(Boolean)
         .join(' ')}
@@ -201,7 +386,13 @@ function PlayerPanel({
           className={`player-dot ${color.toLowerCase()}`}
         />
 
-        <strong>{playerName(color)}</strong>
+        <div className="player-identity">
+          <strong>
+            {playerName(playerId)}
+          </strong>
+
+          <small>{colorName(color)}</small>
+        </div>
 
         {active && (
           <span className="turn-badge">
@@ -209,11 +400,19 @@ function PlayerPanel({
           </span>
         )}
 
-        {winner && (
+        {!active && matchWinner && (
           <span className="winner-badge">
-            WINNER
+            MATCH WINNER
           </span>
         )}
+
+        {!active &&
+          !matchWinner &&
+          roundWinner && (
+            <span className="winner-badge">
+              ROUND WINNER
+            </span>
+          )}
       </div>
 
       <div className="player-stat">
@@ -225,23 +424,43 @@ function PlayerPanel({
       </div>
 
       <div className="player-stat">
-        <span>Captured pieces</span>
+        <span>Round captures</span>
 
         <strong>
           {game.capturedPieces[color]}
         </strong>
+      </div>
+
+      <div className="player-match-stats">
+        <div className="player-stat">
+          <span>Round wins</span>
+
+          <strong>
+            {match.roundWins[playerId]} / 2
+          </strong>
+        </div>
+
+        <div className="player-stat">
+          <span>Total captures</span>
+
+          <strong>
+            {totalCaptures(match, playerId)}
+          </strong>
+        </div>
       </div>
     </div>
   );
 }
 
 interface KeizarPanelProps {
-  game: GameState;
+  match: MatchState;
 }
 
 function KeizarPanel({
-  game,
+  match,
 }: KeizarPanelProps) {
+  const game = match.game;
+
   return (
     <section className="panel">
       <h2>Keizár control</h2>
@@ -256,7 +475,10 @@ function KeizarPanel({
 
           <p className="muted">
             {game.keizarOwner
-              ? `${playerName(game.keizarOwner)} controls Keizár`
+              ? `${coloredPlayerName(
+                  match,
+                  game.keizarOwner,
+                )} controls Keizár`
               : 'Unoccupied'}
           </p>
         </div>
@@ -295,14 +517,361 @@ function KeizarPanel({
   );
 }
 
-function App() {
-  const [game, setGame] = useState<GameState>(
-    () => createGame(DEFAULT_SEED),
-  );
+interface MatchResultPanelProps {
+  match: MatchState;
+  onNextRound: () => void;
+  onRestart: () => void;
+}
 
-  const [seedInput, setSeedInput] = useState(
-    String(DEFAULT_SEED),
+function MatchResultPanel({
+  match,
+  onNextRound,
+  onRestart,
+}: MatchResultPanelProps) {
+  if (match.status === 'PLAYING') {
+    return null;
+  }
+
+  if (match.status === 'BETWEEN_ROUNDS') {
+    const result = match.roundResults[0];
+
+    if (!result) {
+      return null;
+    }
+
+    return (
+      <section
+        className="panel round-transition"
+        aria-label="First round result"
+      >
+        <p className="eyebrow">
+          ROUND 1 COMPLETED
+        </p>
+
+        <h2>
+          {playerName(result.winner)}
+          {' wins round 1!'}
+        </h2>
+
+        <p className="muted">
+          {winReasonLabels[result.winReason]}
+        </p>
+
+        <div className="result-score-grid">
+          {PLAYER_IDS.map((playerId) => (
+            <div
+              className="result-score-card"
+              key={playerId}
+            >
+              <strong>
+                {playerName(playerId)}
+              </strong>
+
+              <span className="result-score-value">
+                {result.capturedPieces[playerId]}
+              </span>
+
+              <small>Captured pieces</small>
+            </div>
+          ))}
+        </div>
+
+        <div className="color-swap">
+          <strong>
+            Round 2 color assignment
+          </strong>
+
+          {PLAYER_IDS.map((playerId) => {
+            const oldColor =
+              match.playerColors[playerId];
+
+            const newColor =
+              oldColor === 'WHITE'
+                ? 'BLACK'
+                : 'WHITE';
+
+            return (
+              <div
+                className="color-swap-row"
+                key={playerId}
+              >
+                <span>
+                  {playerName(playerId)}
+                </span>
+
+                <span className="color-swap-values">
+                  <i
+                    className={`player-dot small ${oldColor.toLowerCase()}`}
+                  />
+
+                  {colorName(oldColor)}
+
+                  <span>→</span>
+
+                  <i
+                    className={`player-dot small ${newColor.toLowerCase()}`}
+                  />
+
+                  {colorName(newColor)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+
+        <p className="muted">
+          The original board layout will be
+          restored. Both players start with
+          16 pieces. White moves first.
+        </p>
+
+        <button
+          type="button"
+          className="next-round-button"
+          onClick={onNextRound}
+        >
+          Start round 2 →
+        </button>
+      </section>
+    );
+  }
+
+  const result = match.result;
+
+  if (!result) {
+    return null;
+  }
+
+  const draw = result.winner === null;
+
+  return (
+    <section
+      className={[
+        'panel',
+        'match-result',
+        draw ? 'match-draw' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      aria-label="Final match result"
+    >
+      <p className="eyebrow">
+        MATCH COMPLETED
+      </p>
+
+      <div className="match-result-icon">
+        {draw ? '=' : '★'}
+      </div>
+
+      <h2 className="match-result-title">
+        {result.winner
+          ? `${playerName(result.winner)} wins the match!`
+          : 'Match drawn!'}
+      </h2>
+
+      <p className="muted">
+        {matchWinReasonLabels[result.winReason]}
+      </p>
+
+      <div className="result-score-grid">
+        {PLAYER_IDS.map((playerId) => (
+          <div
+            className={[
+              'result-score-card',
+              result.winner === playerId
+                ? 'result-winner'
+                : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            key={playerId}
+          >
+            <strong>
+              {playerName(playerId)}
+            </strong>
+
+            <span className="result-score-value">
+              {result.roundWins[playerId]}
+            </span>
+
+            <small>Round wins</small>
+
+            <span className="result-capture-value">
+              {result.capturedPieces[playerId]}
+            </span>
+
+            <small>Total captures</small>
+          </div>
+        ))}
+      </div>
+
+      <button
+        type="button"
+        className="next-round-button"
+        onClick={onRestart}
+      >
+        Play again
+      </button>
+    </section>
   );
+}
+
+interface MoveHistoryProps {
+  match: MatchState;
+  historyRound: RoundNumber;
+  onRoundChange: (round: RoundNumber) => void;
+}
+
+function MoveHistory({
+  match,
+  historyRound,
+  onRoundChange,
+}: MoveHistoryProps) {
+  const completedRound =
+    match.roundResults.find(
+      (round) =>
+        round.roundNumber === historyRound,
+    );
+
+  const historyGame: GameState =
+    completedRound?.finalGame ?? match.game;
+
+  const historyColors =
+    completedRound?.playerColors ??
+    match.playerColors;
+
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <h2>Move history</h2>
+
+        <span className="muted">
+          {historyGame.moveNumber}
+        </span>
+      </div>
+
+      <div className="history-round-tabs">
+        {ROUND_NUMBERS.map((roundNumber) => (
+          <button
+            type="button"
+            key={roundNumber}
+            disabled={
+              roundNumber > match.roundNumber
+            }
+            aria-pressed={
+              historyRound === roundNumber
+            }
+            className={[
+              'history-round-tab',
+              historyRound === roundNumber
+                ? 'history-round-active'
+                : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            onClick={() =>
+              onRoundChange(roundNumber)
+            }
+          >
+            Round {roundNumber}
+          </button>
+        ))}
+      </div>
+
+      <p className="muted">
+        A: {colorName(historyColors.PLAYER_A)}
+        {' · B: '}
+        {colorName(historyColors.PLAYER_B)}
+      </p>
+
+      {historyGame.history.length === 0 ? (
+        <p className="muted">
+          No moves yet.
+        </p>
+      ) : (
+        <div className="move-history">
+          {[...historyGame.history]
+            .reverse()
+            .map((move) => {
+              const playerId: PlayerId =
+                historyColors.PLAYER_A ===
+                move.player
+                  ? 'PLAYER_A'
+                  : 'PLAYER_B';
+
+              return (
+                <div
+                  className="history-entry"
+                  key={move.moveNumber}
+                >
+                  <span className="history-number">
+                    {move.moveNumber}.
+                  </span>
+
+                  <span
+                    className={`player-dot small ${move.player.toLowerCase()}`}
+                  />
+
+                  <span
+                    className="history-player"
+                    title={playerName(playerId)}
+                  >
+                    {playerId === 'PLAYER_A'
+                      ? 'A'
+                      : 'B'}
+                  </span>
+
+                  <span
+                    className="history-symbol"
+                    title={movementName(
+                      move.sourceTile,
+                    )}
+                  >
+                    {tileSymbols[move.sourceTile]}
+                  </span>
+
+                  <strong
+                    className={
+                      move.capturedPiece
+                        ? 'red-text'
+                        : ''
+                    }
+                  >
+                    {coordinate(move.from)}
+                    {' '}
+                    {move.capturedPiece
+                      ? '×'
+                      : '→'}
+                    {' '}
+                    {coordinate(move.to)}
+                  </strong>
+
+                  {move.destinationTile ===
+                    'KEIZAR' && (
+                      <span
+                        className="history-keizar"
+                        title="Keizár occupied"
+                      >
+                        ✦
+                      </span>
+                    )}
+                </div>
+              );
+            })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function App() {
+  const [match, setMatch] =
+    useState<MatchState>(
+      () => createMatch(DEFAULT_SEED),
+    );
+
+  const [seedInput, setSeedInput] =
+    useState(String(DEFAULT_SEED));
 
   const [selectedPosition, setSelectedPosition] =
     useState<Position | null>(null);
@@ -310,7 +879,16 @@ function App() {
   const [errorMessage, setErrorMessage] =
     useState<string | null>(null);
 
-  const finished = game.status === 'FINISHED';
+  const [historyRound, setHistoryRound] =
+    useState<RoundNumber>(1);
+
+  const game = match.game;
+
+  const roundFinished =
+    match.status !== 'PLAYING';
+
+  const matchFinished =
+    match.status === 'FINISHED';
 
   const selectedCell = selectedPosition
     ? game.board[selectedPosition.row][
@@ -321,12 +899,12 @@ function App() {
   const legalMoves = useMemo(
     () =>
       selectedPosition
-        ? getGameLegalMoves(
-            game,
+        ? getMatchLegalMoves(
+            match,
             selectedPosition,
           )
         : [],
-    [game, selectedPosition],
+    [match, selectedPosition],
   );
 
   const captureCount = legalMoves.filter(
@@ -335,11 +913,12 @@ function App() {
         .piece !== null,
   ).length;
 
-  function startGame(seed: number) {
-    setGame(createGame(seed));
+  function startMatch(seed: number) {
+    setMatch(createMatch(seed));
     setSeedInput(String(seed));
     setSelectedPosition(null);
     setErrorMessage(null);
+    setHistoryRound(1);
   }
 
   function generate() {
@@ -358,7 +937,7 @@ function App() {
       return;
     }
 
-    startGame(seed);
+    startMatch(seed);
   }
 
   function randomize() {
@@ -366,11 +945,11 @@ function App() {
 
     window.crypto.getRandomValues(values);
 
-    startGame(values[0]);
+    startMatch(values[0]);
   }
 
   function restart() {
-    startGame(game.seed);
+    startMatch(match.seed);
   }
 
   function clearSelection() {
@@ -378,16 +957,33 @@ function App() {
     setErrorMessage(null);
   }
 
+  function handleNextRound() {
+    const result = startNextRound(match);
+
+    if (!result.success) {
+      setErrorMessage(
+        `Round rejected: ${result.error}`,
+      );
+
+      return;
+    }
+
+    setMatch(result.state);
+    setSelectedPosition(null);
+    setErrorMessage(null);
+    setHistoryRound(2);
+  }
+
   function handleSquareClick(
     position: Position,
   ) {
-    if (finished) {
+    if (roundFinished) {
       return;
     }
 
     setErrorMessage(null);
 
-    // Execute a move before handling selection.
+    // Execute legal moves before selection.
     // This also handles captures.
     if (
       selectedPosition &&
@@ -395,14 +991,14 @@ function App() {
         samePosition(target, position),
       )
     ) {
-      const result = applyMove(
-        game,
+      const result = applyMatchMove(
+        match,
         selectedPosition,
         position,
       );
 
       if (result.success) {
-        setGame(result.state);
+        setMatch(result.state);
         setSelectedPosition(null);
       } else {
         setErrorMessage(
@@ -413,8 +1009,6 @@ function App() {
       return;
     }
 
-    // Clicking the selected piece again
-    // clears the selection.
     if (
       samePosition(selectedPosition, position)
     ) {
@@ -425,8 +1019,6 @@ function App() {
     const cell =
       game.board[position.row][position.col];
 
-    // Only the current player's pieces
-    // can be selected.
     if (
       cell.piece?.color === game.currentPlayer
     ) {
@@ -434,7 +1026,6 @@ function App() {
       return;
     }
 
-    // Clicking another square clears selection.
     clearSelection();
   }
 
@@ -443,7 +1034,7 @@ function App() {
       <header className="app-header">
         <div>
           <p className="eyebrow">
-            PROTOTYPE 0.4
+            PROTOTYPE 0.5
           </p>
 
           <h1>
@@ -451,7 +1042,7 @@ function App() {
           </h1>
 
           <p className="subtitle">
-            Local two-player game
+            Local two-player match
           </p>
         </div>
 
@@ -495,7 +1086,7 @@ function App() {
               className="secondary-button"
               onClick={restart}
             >
-              Restart
+              Restart match
             </button>
           </div>
         </div>
@@ -510,18 +1101,20 @@ function App() {
         </div>
       )}
 
+      <MatchProgress match={match} />
+
       <div className="game-layout">
         <section className="board-panel">
           <div
             className={[
               'game-status',
-              finished ? 'finished' : '',
+              roundFinished ? 'finished' : '',
             ]
               .filter(Boolean)
               .join(' ')}
             role="status"
           >
-            {finished && game.winner ? (
+            {roundFinished && game.winner ? (
               <>
                 <span className="victory-icon">
                   ★
@@ -529,13 +1122,18 @@ function App() {
 
                 <div>
                   <strong>
-                    {playerName(game.winner)} wins!
+                    {coloredPlayerName(
+                      match,
+                      game.winner,
+                    )}
+                    {' wins round '}
+                    {match.roundNumber}!
                   </strong>
 
                   <p>
                     {game.winReason
                       ? winReasonLabels[game.winReason]
-                      : 'Game finished.'}
+                      : 'Round finished.'}
                   </p>
                 </div>
               </>
@@ -547,23 +1145,36 @@ function App() {
 
                 <div>
                   <strong>
-                    {playerName(game.currentPlayer)}
+                    {coloredPlayerName(
+                      match,
+                      game.currentPlayer,
+                    )}
                     {' to move'}
                   </strong>
 
                   <p>
-                    Move {game.moveNumber + 1}
+                    Round {match.roundNumber}
+                    {' · Move '}
+                    {game.moveNumber + 1}
                   </p>
                 </div>
               </>
             )}
           </div>
 
+          <MatchResultPanel
+            match={match}
+            onNextRound={handleNextRound}
+            onRestart={restart}
+          />
+
           <div className="board-frame">
             <div
               className={[
                 'board',
-                finished ? 'board-finished' : '',
+                roundFinished
+                  ? 'board-finished'
+                  : '',
               ]
                 .filter(Boolean)
                 .join(' ')}
@@ -598,11 +1209,11 @@ function App() {
                       cell.piece !== null
                     }
                     selectable={
-                      !finished &&
+                      !roundFinished &&
                       cell.piece?.color ===
                         game.currentPlayer
                     }
-                    disabled={finished}
+                    disabled={roundFinished}
                     onClick={handleSquareClick}
                   />
                 );
@@ -654,19 +1265,17 @@ function App() {
             <h2>Players</h2>
 
             <div className="players">
-              <PlayerPanel
-                color="WHITE"
-                game={game}
-              />
-
-              <PlayerPanel
-                color="BLACK"
-                game={game}
-              />
+              {PLAYER_IDS.map((playerId) => (
+                <PlayerPanel
+                  key={playerId}
+                  playerId={playerId}
+                  match={match}
+                />
+              ))}
             </div>
           </section>
 
-          <KeizarPanel game={game} />
+          <KeizarPanel match={match} />
 
           <section className="panel">
             <h2>Selected piece</h2>
@@ -686,7 +1295,8 @@ function App() {
                   <span>Player</span>
 
                   <strong>
-                    {playerName(
+                    {coloredPlayerName(
+                      match,
                       selectedCell.piece.color,
                     )}
                   </strong>
@@ -767,91 +1377,37 @@ function App() {
               </>
             ) : (
               <p className="muted">
-                {finished
-                  ? 'The game has finished.'
-                  : `Select a ${playerName(
-                      game.currentPlayer,
-                    ).toLowerCase()} piece.`}
+                {matchFinished
+                  ? 'The match has finished.'
+                  : roundFinished
+                    ? 'The round has finished.'
+                    : `Select a ${colorName(
+                        game.currentPlayer,
+                      ).toLowerCase()} piece.`}
               </p>
             )}
           </section>
 
-          <section className="panel">
-            <div className="panel-heading">
-              <h2>Move history</h2>
-
-              <span className="muted">
-                {game.moveNumber}
-              </span>
-            </div>
-
-            {game.history.length === 0 ? (
-              <p className="muted">
-                No moves yet.
-              </p>
-            ) : (
-              <div className="move-history">
-                {[...game.history]
-                  .reverse()
-                  .map((move) => (
-                    <div
-                      className="history-entry"
-                      key={move.moveNumber}
-                    >
-                      <span className="history-number">
-                        {move.moveNumber}.
-                      </span>
-
-                      <span
-                        className={`player-dot small ${move.player.toLowerCase()}`}
-                      />
-
-                      <span
-                        className="history-symbol"
-                        title={movementName(
-                          move.sourceTile,
-                        )}
-                      >
-                        {tileSymbols[move.sourceTile]}
-                      </span>
-
-                      <strong
-                        className={
-                          move.capturedPiece
-                            ? 'red-text'
-                            : ''
-                        }
-                      >
-                        {coordinate(move.from)}
-                        {' '}
-                        {move.capturedPiece
-                          ? '×'
-                          : '→'}
-                        {' '}
-                        {coordinate(move.to)}
-                      </strong>
-
-                      {move.destinationTile ===
-                        'KEIZAR' && (
-                        <span
-                          className="history-keizar"
-                          title="Keizár captured"
-                        >
-                          ✦
-                        </span>
-                      )}
-                    </div>
-                  ))}
-              </div>
-            )}
-          </section>
+          <MoveHistory
+            match={match}
+            historyRound={historyRound}
+            onRoundChange={setHistoryRound}
+          />
 
           <section className="panel">
-            <h2>Game information</h2>
+            <h2>Match information</h2>
 
             <div className="detail-row">
               <span>Seed</span>
-              <strong>{game.seed}</strong>
+              <strong>{match.seed}</strong>
+            </div>
+
+            <div className="detail-row">
+              <span>Current round</span>
+
+              <strong>
+                {match.roundNumber} / 2
+              </strong>
             </div>
 
             <div className="detail-row">
@@ -866,9 +1422,11 @@ function App() {
               <span>Status</span>
 
               <strong>
-                {finished
+                {matchFinished
                   ? 'Finished'
-                  : 'Playing'}
+                  : roundFinished
+                    ? 'Between rounds'
+                    : 'Playing'}
               </strong>
             </div>
 
@@ -877,14 +1435,14 @@ function App() {
               className="restart-button"
               onClick={restart}
             >
-              Restart current game
+              Restart current match
             </button>
           </section>
         </aside>
       </div>
 
       <footer className="app-footer">
-        Keizár Digital · Local game prototype · v0.4
+        Keizár Digital · Local match prototype · v0.5
       </footer>
     </main>
   );
