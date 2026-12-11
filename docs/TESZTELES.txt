@@ -1,0 +1,61 @@
+KEIZÁR DIGITAL
+Tesztelési és véleményezési útmutató
+
+A tesztelés célja, hogy a digitális változat működése és megjelenése a lehető legjobban megfeleljen az eredeti Keizár társasjátéknak.
+
+1. JÁTÉKSZABÁLYOK
+
+- Megfelelő a lapkák kezdeti elrendezése?
+- Minden bábu az eredeti szabályok szerint mozog?
+- Megfelelőek a gyalogok speciális lépési lehetőségei?
+- Helyesek az ütési szabályok?
+- Megfelelően működik a Keizár elfoglalása és megtartása?
+- Helyesek a győzelmi feltételek?
+- Megfelelő a második forduló kezdőállása?
+- Helyes a mérkőzés végeredményének kiszámítása?
+- Van olyan speciális játékhelyzet, amelyet a program nem megfelelően kezel?
+
+2. MŰKÖDÉS
+
+- Egyértelmű, hogy melyik játékos következik?
+- Megfelelően jelennek meg a lehetséges lépések?
+- Jól követhetők az ütések és az eredmények?
+- Megfelelően működik a Keizár-számláló?
+- Érthető a fordulók közötti átmenet?
+- Található bármilyen működési hiba?
+
+3. DESIGN
+
+- Megfelelő a tábla megjelenése?
+- Megfelelőek a lapkák színei?
+- Jól felismerhetők a mozgásszimbólumok?
+- Megfelelő a bábuk formája és mérete?
+- Jól látható a Keizár mező?
+- Megfelelő a színvilág?
+- Jól olvashatók a feliratok?
+- Mennyire tükrözi a megjelenés az eredeti társasjáték arculatát?
+
+4. FELHASZNÁLÓI ÉLMÉNY
+
+- Könnyű elindítani a játékot?
+- Egyértelmű a kezelőfelület?
+- Megfelelő helyen vannak az információk?
+- Van felesleges vagy hiányzó információ?
+- Milyen további funkciókat látnál szívesen?
+
+5. HIBÁK ÉS ÉSZREVÉTELEK JELZÉSE
+
+Ha hibát vagy eltérést találsz, lehetőség szerint jegyezd fel az alábbiakat:
+
+Board seed:
+Forduló száma:
+Lépés száma:
+Érintett mezők:
+Mi történt?
+Mi lett volna a helyes működés?
+
+Ha lehetséges, készíts képernyőképet is.
+
+Grafikai észrevételeknél elegendő egy rövid leírás vagy egy megjelölt képernyőkép.
+
+Minden észrevétel hasznos, a kisebb grafikai részletektől a játékszabályok pontosításáig.

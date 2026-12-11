@@ -1,0 +1,48 @@
+KEIZÁR DIGITAL
+Tesztverzió – v0.5.0
+
+Üdvözöllek a Keizár digitális változatában!
+
+Ez a játék fejlesztés alatt álló, előzetes tesztverziója. Célja az eredeti társasjáték szabályainak, működésének és digitális megjelenésének kipróbálása.
+
+INDÍTÁS
+
+1. Csomagold ki a kapott ZIP-fájlt egy tetszőleges mappába.
+2. Kattints duplán a Keizar-Digital kezdetű HTML-fájlra.
+3. A játék megnyílik az alapértelmezett böngésződben.
+
+Nem szükséges semmit telepíteni, és internetkapcsolatra sincs szükség.
+
+A játék használatához modern Firefox, Chrome, Edge vagy Safari böngésző ajánlott.
+
+JÁTÉK
+
+A jelenlegi változatban két játékos játszhat egymás ellen ugyanazon a számítógépen.
+
+Egy bábu kijelölésekor a program megmutatja a lehetséges lépéseket.
+
+A zöld jelölések a szabályos lépéseket, a piros jelölések az ütési lehetőségeket mutatják.
+
+A mérkőzés két fordulóból áll. Az első forduló végén a Start round 2 gombbal indítható a második forduló, amelyben a játékosok színt cserélnek.
+
+VEZÉRLŐGOMBOK
+
+Board seed – A tábla elrendezését meghatározó szám.
+
+Generate – Új játék indítása a megadott elrendezéssel.
+
+Random – Új, véletlenszerű tábla létrehozása.
+
+Restart match – A teljes mérkőzés újraindítása az eredeti táblával.
+
+Start round 2 – A második forduló elindítása.
+
+FONTOS
+
+A böngészőablak bezárásakor vagy az oldal újratöltésekor az aktuális játékállás elveszik.
+
+Ez még nem a végleges grafikai megjelenés és nem a végleges termék.
+
+A teszteléssel kapcsolatos további információkat a TESZTELES.txt fájl tartalmazza.
+
+Kellemes játékot!
