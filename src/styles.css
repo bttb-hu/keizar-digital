@@ -1411,3 +1411,104 @@ button.secondary-button {
     min-width: 0;
   }
 }
+
+/* Display preferences and independent pause control */
+
+.game-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.game-display-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 16px;
+  row-gap: 6px;
+  flex: 1 1 250px;
+  min-width: 0;
+}
+
+.display-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: #eeeaf5;
+}
+
+.display-option input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.pause-control {
+  flex: 0 0 auto;
+  min-width: 82px;
+}
+
+.session-controls-layout.turn-time-hidden {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 480px) {
+  .game-options {
+    gap: 8px;
+  }
+
+  .game-display-options {
+    flex-basis: 100%;
+  }
+}
+
+/* Collapsible timing statistics panel */
+
+.panel .timing-panel-heading {
+  margin: 0;
+}
+
+.timing-panel-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+  width: 100%;
+  padding: 2px 0;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.timing-panel-toggle:hover {
+  color: var(--accent);
+}
+
+.timing-panel-indicator {
+  flex: 0 0 auto;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--accent);
+}
+
+#timing-statistics-content:not([hidden]) {
+  margin-top: 8px;
+}
+
+#timing-statistics-content[hidden] {
+  display: none;
+}

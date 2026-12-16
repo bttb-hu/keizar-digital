@@ -56,6 +56,12 @@ import type { PlaySession } from './engine/play-session';
 import { getElapsedMs } from './engine/turn-clock';
 import type { TurnClock } from './engine/turn-clock';
 
+import {
+  getPreferenceStorage,
+  loadDisplayPreferences,
+  saveDisplayPreferences,
+} from './display-preferences';
+
 const DEFAULT_SEED = 20261210;
 
 const PLAYER_IDS: PlayerId[] = [
@@ -777,11 +783,10 @@ interface TurnTimingPanelProps {
   match: MatchState;
   roundTiming: TimingStats;
   matchTiming: TimingStats;
-  onTogglePause: () => void;
 }
 
 function TurnTimingPanel({
-  session, match, roundTiming, matchTiming, onTogglePause,
+  session, match, roundTiming, matchTiming,
 }: TurnTimingPanelProps) {
   const elapsed = useLiveElapsed(session.clock);
   const playing = match.status === 'PLAYING';
@@ -800,14 +805,6 @@ function TurnTimingPanel({
               coloredPlayerName(match, match.game.currentPlayer)}
           </p>
         </div>
-        <button
-          className="session-button"
-          type="button"
-          disabled={!playing || session.replay !== null}
-          onClick={onTogglePause}
-        >
-          {session.manuallyPaused ? 'Resume' : 'Pause'}
-        </button>
       </div>
       <div className="clock-totals">
         <div><span>Round time</span><strong>{formatTime(roundTiming.totalMs + pending)}</strong></div>
@@ -825,25 +822,42 @@ interface TimingPanelProps {
 }
 
 function TimingPanel({ round, roundTiming, matchTiming, replaying }: TimingPanelProps) {
+  const [expanded, setExpanded] = useState(true);
+
   return (
     <section className="panel timing-panel">
-      <h2>Timing statistics{replaying ? ' (live game)' : ''}</h2>
-      <p className="muted">Completed moves only. Round {round} / 2.</p>
-      {PLAYER_IDS.map((id) => {
-        const roundStats = roundTiming.players[id];
-        const matchStats = matchTiming.players[id];
-        return (
-          <div className="timing-player" key={id}>
-            <strong>{playerName(id)}</strong>
-            <div className="detail-row"><span>Round moves</span><strong>{roundStats.moveCount}</strong></div>
-            <div className="detail-row"><span>Round total</span><strong>{formatTime(roundStats.totalMs)}</strong></div>
-            <div className="detail-row"><span>Round average</span><strong>{formatTime(roundStats.averageMs)}</strong></div>
-            <div className="detail-row"><span>Fastest / slowest</span><strong>{formatTime(roundStats.minMs)} / {formatTime(roundStats.maxMs)}</strong></div>
-            <div className="detail-row"><span>Match total</span><strong>{formatTime(matchStats.totalMs)}</strong></div>
-            <div className="detail-row"><span>Match average</span><strong>{formatTime(matchStats.averageMs)}</strong></div>
-          </div>
-        );
-      })}
+      <h2 className="timing-panel-heading">
+        <button
+          type="button"
+          className="timing-panel-toggle"
+          aria-expanded={expanded}
+          aria-controls="timing-statistics-content"
+          onClick={() => setExpanded((previous) => !previous)}
+        >
+          <span>Timing statistics{replaying ? ' (live game)' : ''}</span>
+          <span className="timing-panel-indicator" aria-hidden="true">
+            {expanded ? '−' : '+'}
+          </span>
+        </button>
+      </h2>
+      <div id="timing-statistics-content" hidden={!expanded}>
+        <p className="muted">Completed moves only. Round {round} / 2.</p>
+        {PLAYER_IDS.map((id) => {
+          const roundStats = roundTiming.players[id];
+          const matchStats = matchTiming.players[id];
+          return (
+            <div className="timing-player" key={id}>
+              <strong>{playerName(id)}</strong>
+              <div className="detail-row"><span>Round moves</span><strong>{roundStats.moveCount}</strong></div>
+              <div className="detail-row"><span>Round total</span><strong>{formatTime(roundStats.totalMs)}</strong></div>
+              <div className="detail-row"><span>Round average</span><strong>{formatTime(roundStats.averageMs)}</strong></div>
+              <div className="detail-row"><span>Fastest / slowest</span><strong>{formatTime(roundStats.minMs)} / {formatTime(roundStats.maxMs)}</strong></div>
+              <div className="detail-row"><span>Match total</span><strong>{formatTime(matchStats.totalMs)}</strong></div>
+              <div className="detail-row"><span>Match average</span><strong>{formatTime(matchStats.averageMs)}</strong></div>
+            </div>
+          );
+        })}
+      </div>
     </section>
   );
 }
@@ -990,6 +1004,16 @@ function App() {
   const replaying = session.replay !== null;
   const boardLocked = isBoardLocked(session);
 
+  const [displayPreferences, setDisplayPreferences] = useState(
+    () => loadDisplayPreferences(getPreferenceStorage()),
+  );
+
+  useEffect(() => {
+    saveDisplayPreferences(getPreferenceStorage(), displayPreferences);
+  }, [displayPreferences]);
+
+  const { moveAssistance, showTurnTime } = displayPreferences;
+
   const [seedInput, setSeedInput] =
     useState(String(DEFAULT_SEED));
 
@@ -1020,13 +1044,13 @@ function App() {
 
   const legalMoves = useMemo(
     () =>
-      selectedPosition && !boardLocked
+      moveAssistance && selectedPosition && !boardLocked
         ? getMatchLegalMoves(
             match,
             selectedPosition,
           )
         : [],
-    [match, selectedPosition, boardLocked],
+    [match, selectedPosition, boardLocked, moveAssistance],
   );
 
   const captureCount = legalMoves.filter(
@@ -1035,7 +1059,16 @@ function App() {
         .piece !== null,
   ).length;
 
-  function startMatch(seed: number) {
+  function startMatch(seed: number, forceConfirmation = false) {
+    // Even an undone future or archived first round would be lost.
+    const hasHistory =
+      session.history.active.moves.length > 0 ||
+      session.history.previous !== null;
+
+    if ((forceConfirmation || hasHistory) && !window.confirm(
+      'Start a new match? All current moves and timing statistics will be cleared.',
+    )) return;
+
     setSession(createPlaySession(createMatch(seed), performance.now()));
     setSeedInput(String(seed));
     setSelectedPosition(null);
@@ -1072,7 +1105,7 @@ function App() {
   }
 
   function restart() {
-    startMatch(liveMatch.seed);
+    startMatch(liveMatch.seed, true);
   }
 
   function clearSelection() {
@@ -1197,7 +1230,7 @@ function App() {
       <header className="app-header">
         <div>
           <p className="eyebrow">
-            PROTOTYPE 0.5 · HISTORY &amp; TIMING
+            PROTOTYPE 0.5 · DEVELOPMENT
           </p>
 
           <h1>
@@ -1335,14 +1368,54 @@ function App() {
             )}
           </div>
 
-          <div className="session-controls-layout">
-            <TurnTimingPanel
-              session={session}
-              match={liveMatch}
-              roundTiming={roundTiming}
-              matchTiming={matchTiming}
-              onTogglePause={handleTogglePause}
-            />
+          <section className="panel game-options" aria-label="Game display and pause controls">
+            <div className="game-display-options">
+              <label className="display-option">
+                <input
+                  type="checkbox"
+                  checked={moveAssistance}
+                  onChange={(event) => {
+                    const checked = event.currentTarget.checked;
+                    setDisplayPreferences((previous) => ({
+                      ...previous, moveAssistance: checked,
+                    }));
+                  }}
+                />
+                Move assistance
+              </label>
+              <label className="display-option">
+                <input
+                  type="checkbox"
+                  checked={showTurnTime}
+                  onChange={(event) => {
+                    const checked = event.currentTarget.checked;
+                    setDisplayPreferences((previous) => ({
+                      ...previous, showTurnTime: checked,
+                    }));
+                  }}
+                />
+                Show turn time
+              </label>
+            </div>
+            <button
+              className="session-button pause-control"
+              type="button"
+              disabled={liveMatch.status !== 'PLAYING' || replaying}
+              onClick={handleTogglePause}
+            >
+              {session.manuallyPaused ? 'Resume' : 'Pause'}
+            </button>
+          </section>
+
+          <div className={`session-controls-layout${showTurnTime ? '' : ' turn-time-hidden'}`}>
+            {showTurnTime && (
+              <TurnTimingPanel
+                session={session}
+                match={liveMatch}
+                roundTiming={roundTiming}
+                matchTiming={matchTiming}
+              />
+            )}
 
             <HistoryControls
               session={session}
@@ -1420,15 +1493,18 @@ function App() {
               Selected
             </span>
 
-            <span>
-              <i className="legend-move" />
-              Legal move
-            </span>
-
-            <span>
-              <i className="legend-capture" />
-              Capture
-            </span>
+            {moveAssistance && (
+              <>
+                <span>
+                  <i className="legend-move" />
+                  Legal move
+                </span>
+                <span>
+                  <i className="legend-capture" />
+                  Capture
+                </span>
+              </>
+            )}
           </div>
 
           <section className="panel tile-legend">
@@ -1513,51 +1589,55 @@ function App() {
                   </strong>
                 </div>
 
-                <div className="detail-row">
-                  <span>Legal moves</span>
+                {moveAssistance && (
+                  <>
+                    <div className="detail-row">
+                      <span>Legal moves</span>
 
-                  <strong className="green-text">
-                    {legalMoves.length}
-                  </strong>
-                </div>
+                      <strong className="green-text">
+                        {legalMoves.length}
+                      </strong>
+                    </div>
 
-                <div className="detail-row">
-                  <span>Possible captures</span>
+                    <div className="detail-row">
+                      <span>Possible captures</span>
 
-                  <strong className="red-text">
-                    {captureCount}
-                  </strong>
-                </div>
+                      <strong className="red-text">
+                        {captureCount}
+                      </strong>
+                    </div>
 
-                <div className="move-chips">
-                  {legalMoves.map((position) => {
-                    const capture =
-                      game.board[position.row][
-                        position.col
-                      ].piece !== null;
+                    <div className="move-chips">
+                      {legalMoves.map((position) => {
+                        const capture =
+                          game.board[position.row][
+                            position.col
+                          ].piece !== null;
 
-                    return (
-                      <span
-                        key={coordinate(position)}
-                        className={[
-                          'move-chip',
-                          capture
-                            ? 'capture-chip'
-                            : '',
-                        ]
-                          .filter(Boolean)
-                          .join(' ')}
-                      >
-                        {coordinate(position)}
-                      </span>
-                    );
-                  })}
-                </div>
+                        return (
+                          <span
+                            key={coordinate(position)}
+                            className={[
+                              'move-chip',
+                              capture
+                                ? 'capture-chip'
+                                : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' ')}
+                          >
+                            {coordinate(position)}
+                          </span>
+                        );
+                      })}
+                    </div>
 
-                {legalMoves.length === 0 && (
-                  <p className="muted">
-                    This piece has no legal moves.
-                  </p>
+                    {legalMoves.length === 0 && (
+                      <p className="muted">
+                        This piece has no legal moves.
+                      </p>
+                    )}
+                  </>
                 )}
 
                 <button
@@ -1638,19 +1718,12 @@ function App() {
               </strong>
             </div>
 
-            <button
-              type="button"
-              className="restart-button"
-              onClick={restart}
-            >
-              Restart current match
-            </button>
           </section>
         </aside>
       </div>
 
       <footer className="app-footer">
-        Keizár Digital · v0.5 · History &amp; timing development build
+        Keizár Digital · v0.5 · Development build
       </footer>
     </main>
   );
