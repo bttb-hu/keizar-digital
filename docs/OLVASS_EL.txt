@@ -1,5 +1,5 @@
 KEIZÁR DIGITAL
-Tesztverzió – v0.5.0
+Tesztverzió – v0.6.0
 
 Üdvözöllek a Keizár digitális változatában!
 
@@ -17,29 +17,75 @@ A játék használatához modern Firefox, Chrome, Edge vagy Safari böngésző a
 
 JÁTÉK
 
-A jelenlegi változatban két játékos játszhat egymás ellen ugyanazon a számítógépen.
+A jelenlegi változatban két játékos játszhat egymás ellen ugyanazon a számítógépen. A képernyőn mindig látható, hogy melyik játékos következik.
 
-Egy bábu kijelölésekor a program megmutatja a lehetséges lépéseket.
+Kattints a mozgatni kívánt bábura, majd a célmezőre. Bekapcsolt lépéssegédlet esetén a zöld jelölések a szabályos lépéseket, a piros jelölések az ütési lehetőségeket mutatják. A program kikapcsolt lépéssegédlet mellett sem enged szabálytalan lépést végrehajtani.
 
-A zöld jelölések a szabályos lépéseket, a piros jelölések az ütési lehetőségeket mutatják.
-
-A mérkőzés két fordulóból áll. Az első forduló végén a Start round 2 gombbal indítható a második forduló, amelyben a játékosok színt cserélnek.
+A mérkőzés két fordulóból áll. Az első forduló végén a Start round 2 gombbal indítható a második forduló, amelyben a játékosok színt cserélnek, és az eredeti táblaelrendezéssel játszanak tovább.
 
 VEZÉRLŐGOMBOK
 
-Board seed – A tábla elrendezését meghatározó szám.
+Board seed – A tábla elrendezését meghatározó szám. Azonos seed esetén ugyanaz a kezdőállás jön létre.
 
-Generate – Új játék indítása a megadott elrendezéssel.
+Generate – Új mérkőzés indítása a megadott elrendezéssel.
 
-Random – Új, véletlenszerű tábla létrehozása.
+Random – Új mérkőzés indítása véletlenszerű táblával.
 
-Restart match – A teljes mérkőzés újraindítása az eredeti táblával.
+Restart match – A teljes mérkőzés újraindítása az eredeti táblával. Mindkét forduló eredménye, lépéstörténete és időstatisztikája törlődik.
 
 Start round 2 – A második forduló elindítása.
 
+Az újraindítást a program megerősítő kérdéssel védi. Ha a Generate vagy Random gombbal egy már megkezdett, lépéseket tartalmazó mérkőzést cserélnél le, szintén megerősítést kér.
+
+LÉPÉSEK VISSZAVONÁSA ÉS VISSZANÉZÉSE
+
+Undo – Egy lépés visszavonása az aktuális fordulóban. Többször is használható.
+
+Redo – A visszavont lépés újbóli végrehajtása az eredeti állapot és időadatok visszaállításával.
+
+First – Ugrás az aktuális forduló kezdőállására.
+
+Latest – Ugrás a legutóbbi eltárolt állapotra.
+
+Visszalépés után a korábbi lépések Redo segítségével ismét végrehajthatók. Ha helyettük új szabályos lépést teszel, a program megerősítést kér a későbbi lépések törlése előtt. A Cancel választásával azok megmaradnak.
+
+A Move history panel a lépések sorrendjét és a lépésekhez tartozó időket mutatja. Egy sorra kattintva megtekinthető a lépés utáni állapot. Az Initial position sor a kezdőállást mutatja.
+
+Visszanézés (Replay) közben a tábla zárolt, és az élő időmérés szünetel. A First, Previous, Next és Latest gombokkal navigálhatsz a mentett állapotok között.
+
+Return to game – Visszatérés a mérkőzés aktuális állapotához.
+
+Continue from here – A kiválasztott állapotból folytatható az aktuális forduló. A későbbi lépések addig maradnak elérhetők, amíg új, megerősített lépéssel felül nem írod őket.
+
+A második fordulóban az első forduló lépései visszanézhetők, de már nem vonhatók vissza, és az első fordulóból nem folytatható a mérkőzés.
+
+IDŐMÉRÉS
+
+Turn time – Az aktuális játékos lépésre fordított ideje. Az óra az adott játékos körének kezdetétől a sikeres lépés végrehajtásáig mér. Nincs időkorlát.
+
+Pause – Az időmérés és a játék szüneteltetése.
+
+Resume – A játék és az időmérés folytatása. A szünet ideje nem számít bele a lépésidőbe.
+
+Round time – Az aktuális forduló összes játékideje, az éppen folyamatban lévő lépéssel együtt.
+
+Match time – A mérkőzés összes játékideje, az éppen folyamatban lévő lépéssel együtt.
+
+A Timing statistics panel játékosonként mutatja a befejezett lépések időadatait: összes idő, átlagos lépésidő, leggyorsabb és leglassabb lépés. A fejlécére kattintva összecsukható vagy kinyitható. Az összecsukás nem módosítja az időmérést.
+
+Undo és Redo esetén a befejezett lépések időstatisztikája is visszaáll. Az Undo vagy Redo során az éppen folyamatban lévő, még be nem fejezett lépés ideje nem marad meg; az újonnan folytatott kör időmérése újraindul.
+
+MEGJELENÍTÉSI BEÁLLÍTÁSOK
+
+Move assistance – A szabályos lépések és ütések vizuális jelölésének, valamint a lehetséges célmezők listájának ki- és bekapcsolása. A játék szabályai ettől nem változnak.
+
+Show turn time – A Turn time panel megjelenítésének ki- és bekapcsolása. Kikapcsolt állapotban a háttérben továbbra is történik az időmérés, a lépésidők és az időstatisztikák változatlanul elérhetők. A Pause és Resume gomb továbbra is használható.
+
+A két beállítás egymástól független, és az új mérkőzés indításakor is megmarad. Ha a böngésző engedi a beállítások helyi mentését, az oldal újranyitásakor is visszaállnak.
+
 FONTOS
 
-A böngészőablak bezárásakor vagy az oldal újratöltésekor az aktuális játékállás elveszik.
+A böngészőablak bezárásakor vagy az oldal újratöltésekor az aktuális mérkőzés, annak története és időstatisztikája elveszik.
 
 Ez még nem a végleges grafikai megjelenés és nem a végleges termék.
 

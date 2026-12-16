@@ -1,7 +1,9 @@
 KEIZÁR DIGITAL
-Tesztelési és véleményezési útmutató
+Tesztelési és véleményezési útmutató – v0.6.0
 
 A tesztelés célja, hogy a digitális változat működése és megjelenése a lehető legjobban megfeleljen az eredeti Keizár társasjátéknak.
+
+Az új v0.6.0 változatban különösen a lépéstörténet, a visszavonás, a visszanézés, az időmérés és a megjelenítési beállítások gyakorlati kipróbálására kérünk figyelmet. Nem kell minden pontot külön tesztként végrehajtani: a játék közben szerzett tapasztalatok is nagyon hasznosak.
 
 1. JÁTÉKSZABÁLYOK
 
@@ -11,20 +13,75 @@ A tesztelés célja, hogy a digitális változat működése és megjelenése a 
 - Helyesek az ütési szabályok?
 - Megfelelően működik a Keizár elfoglalása és megtartása?
 - Helyesek a győzelmi feltételek?
-- Megfelelő a második forduló kezdőállása?
+- Megfelelő a második forduló kezdőállása és a színcsere?
 - Helyes a mérkőzés végeredményének kiszámítása?
 - Van olyan speciális játékhelyzet, amelyet a program nem megfelelően kezel?
 
-2. MŰKÖDÉS
+2. ALAPVETŐ MŰKÖDÉS
 
 - Egyértelmű, hogy melyik játékos következik?
 - Megfelelően jelennek meg a lehetséges lépések?
-- Jól követhetők az ütések és az eredmények?
+- Jól követhetők az ütések, az eredmények és a lépéstörténet?
 - Megfelelően működik a Keizár-számláló?
 - Érthető a fordulók közötti átmenet?
+- Megfelelő hibaüzenetet kapsz szabálytalan lépés esetén?
+- Egyértelmű az új mérkőzés indítása és az újraindítás előtti megerősítés?
 - Található bármilyen működési hiba?
 
-3. DESIGN
+3. LÉPÉSTÖRTÉNET, UNDO ÉS REDO
+
+Játsszatok néhány lépést, majd próbáljátok ki a visszalépést és az előrelépést.
+
+- Többszöri Undo után helyes a tábla állapota és a soron következő játékos?
+- Egy ütés visszavonásakor visszakerül a leütött bábu?
+- Visszaállnak az ütésszámok, a Keizár-számláló és az esetleges fordulóeredmény?
+- A Redo helyesen visszaállítja a korábbi lépéseket és azok időadatait?
+- A First és Latest gombokkal megfelelően lehet navigálni az aktuális fordulóban?
+- Undo után új lépéskor érthető a későbbi lépések törlését megerősítő kérdés?
+- Ha a Cancel gombot választod, valóban megmaradnak a későbbi lépések?
+- Ha megerősíted az új lépést, helyesen folytatódik a történet?
+
+4. VISSZANÉZÉS (REPLAY)
+
+Kattints a Move history valamelyik korábbi lépésére, majd próbáld ki a visszanézési vezérlőket.
+
+- A kiválasztott lépésnek megfelelő állapot jelenik meg?
+- Megfelelően működik a First, Previous, Next és Latest gomb?
+- A visszanézés közben valóban zárolt a tábla?
+- A Return to game visszavisz a korábbi aktív játékálláshoz?
+- A Continue from here az aktuális forduló megfelelő állapotából folytatja a játékot?
+- A második fordulóból visszanézhető az első forduló, de nem módosítható?
+- Érthető a különbség a visszavonás és a visszanézés között?
+
+5. IDŐMÉRÉS ÉS IDŐSTATISZTIKÁK
+
+- A játékos körének kezdetekor elindul a lépésidő mérése?
+- Szabályos lépés után a következő játékos órája nulláról indul?
+- Megfelelő lépésidő kerül a Move history listába?
+- Szabálytalan lépés nem állítja meg vagy nullázza az órát?
+- A Pause gomb szünetelteti az időmérést és zárolja a táblát?
+- Resume után ugyanonnan folytatódik az óra, a szünet ideje nélkül?
+- Replay közben megáll az élő óra, majd a játékhoz visszatérve folytatódik?
+- Undo és Redo után helyesek a befejezett lépések időstatisztikái?
+- A színcsere után is a megfelelő játékoshoz tartoznak az időadatok?
+- Érthetők és hasznosak a fordulónkénti és mérkőzésenkénti időstatisztikák?
+
+6. MEGJELENÍTÉSI BEÁLLÍTÁSOK
+
+Próbáld ki a Move assistance és a Show turn time kapcsolókat egymástól függetlenül.
+
+- Move assistance kikapcsolásakor eltűnnek a szabályos célmezők és az ütések jelölései, valamint a célmezők listája?
+- A saját bábu továbbra is kijelölhető, a szabályos lépések végrehajthatók, a szabálytalan lépések pedig tiltottak?
+- A segédlet visszakapcsolásakor megjelennek a megfelelő jelölések?
+- Show turn time kikapcsolásakor eltűnik az élő időpanel, miközben az időmérés továbbra is működik?
+- A Pause és Resume az időpanel kikapcsolt állapotában is használható?
+- Visszakapcsoláskor a helyes időérték jelenik meg?
+- A Timing statistics panel könnyen összecsukható és kinyitható?
+- Az összecsukott panel újranyitásakor helyesek az időstatisztikák?
+- A beállítások megmaradnak a fordulóváltás és új mérkőzés után?
+- Melyik megjelenítési beállításokkal játszanál legszívesebben?
+
+7. DESIGN
 
 - Megfelelő a tábla megjelenése?
 - Megfelelőek a lapkák színei?
@@ -34,28 +91,39 @@ A tesztelés célja, hogy a digitális változat működése és megjelenése a 
 - Megfelelő a színvilág?
 - Jól olvashatók a feliratok?
 - Mennyire tükrözi a megjelenés az eredeti társasjáték arculatát?
+- Milyen változtatásokat javasolsz az eredeti grafikai elemek és szimmetrikus jelképek későbbi beépítéséhez?
 
-4. FELHASZNÁLÓI ÉLMÉNY
+8. FELHASZNÁLÓI ÉLMÉNY
 
 - Könnyű elindítani a játékot?
+- Internetkapcsolat nélkül is megnyitható és játszható?
 - Egyértelmű a kezelőfelület?
-- Megfelelő helyen vannak az információk?
+- Megfelelő helyen vannak az információk és a vezérlőgombok?
 - Van felesleges vagy hiányzó információ?
+- Kényelmesen használható a felület a laptopod képernyőjén?
+- Kisebb böngészőablakban is megfelelően jelenik meg?
 - Milyen további funkciókat látnál szívesen?
 
-5. HIBÁK ÉS ÉSZREVÉTELEK JELZÉSE
+9. HIBÁK ÉS ÉSZREVÉTELEK JELZÉSE
 
 Ha hibát vagy eltérést találsz, lehetőség szerint jegyezd fel az alábbiakat:
 
+Verzió: v0.6.0
+Böngésző (ha ismert):
 Board seed:
 Forduló száma:
 Lépés száma:
 Érintett mezők:
+Aktív játékos:
+Move assistance: be / ki
+Show turn time: be / ki
+Játékhelyzet: játék / szünet / visszanézés
 Mi történt?
 Mi lett volna a helyes működés?
+Hogyan ismételhető meg a hiba?
 
-Ha lehetséges, készíts képernyőképet is.
+Ha lehetséges, készíts képernyőképet is. Ha a hibát egy korábbi lépés után észlelted, írd le, melyik lépéshez tértél vissza, és mit választottál az Undo, Redo vagy Replay használatakor.
 
 Grafikai észrevételeknél elegendő egy rövid leírás vagy egy megjelölt képernyőkép.
 
-Minden észrevétel hasznos, a kisebb grafikai részletektől a játékszabályok pontosításáig.
+Minden észrevétel hasznos, a kisebb grafikai részletektől a játékszabályok pontosításáig. Köszönjük a tesztelést!

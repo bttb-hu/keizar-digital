@@ -1230,7 +1230,7 @@ function App() {
       <header className="app-header">
         <div>
           <p className="eyebrow">
-            PROTOTYPE 0.5 · DEVELOPMENT
+            PROTOTYPE 0.6
           </p>
 
           <h1>
@@ -1723,7 +1723,7 @@ function App() {
       </div>
 
       <footer className="app-footer">
-        Keizár Digital · v0.5 · Development build
+        Keizár Digital · Local match prototype · v0.6
       </footer>
     </main>
   );
