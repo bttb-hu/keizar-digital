@@ -1,13 +1,11 @@
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import {
-  applyMatchMove,
   createMatch,
   getMatchLegalMoves,
   getPlayerColor,
   getPlayerId,
-  startNextRound,
 } from './engine/match-state';
 
 import type {
@@ -17,10 +15,7 @@ import type {
   RoundNumber,
 } from './engine/match-state';
 
-import type {
-  GameState,
-  WinReason,
-} from './engine/game-state';
+import type { WinReason } from './engine/game-state';
 
 import type {
   BoardCell,
@@ -28,6 +23,38 @@ import type {
   Position,
   TileType,
 } from './engine/types';
+
+import {
+  canRedo,
+  canUndo,
+  getActiveMatch,
+  getMatchTimingStats,
+  getRoundTimeline,
+  getRoundTimingStats,
+} from './engine/match-history';
+
+import type {
+  MatchHistory,
+  TimingStats,
+} from './engine/match-history';
+
+import {
+  continueFromReplay,
+  createPlaySession,
+  enterReplay,
+  exitReplay,
+  getDisplayedMatch,
+  isBoardLocked,
+  navigateSession,
+  pauseSession,
+  playSessionMove,
+  resumeSession,
+  startSessionNextRound,
+} from './engine/play-session';
+
+import type { PlaySession } from './engine/play-session';
+import { getElapsedMs } from './engine/turn-clock';
+import type { TurnClock } from './engine/turn-clock';
 
 const DEFAULT_SEED = 20261210;
 
@@ -716,159 +743,252 @@ function MatchResultPanel({
   );
 }
 
-interface MoveHistoryProps {
+function formatTime(ms: number | null): string {
+  if (ms === null) return '—';
+  const tenths = Math.floor(ms / 100);
+  const seconds = Math.floor(tenths / 10);
+  const mins = Math.floor(seconds / 60);
+  const hours = Math.floor(mins / 60);
+  const two = (n: number) => String(n).padStart(2, '0');
+
+  return (
+    (hours ? String(hours) + ':' : '') +
+    two(hours ? mins % 60 : mins) + ':' +
+    two(seconds % 60) + '.' + String(tenths % 10)
+  );
+}
+
+function useLiveElapsed(clock: TurnClock): number {
+  const [now, setNow] = useState(() => performance.now());
+
+  useEffect(() => {
+    if (clock.startedAtMs === null) return;
+    setNow(performance.now());
+    const interval = window.setInterval(() => setNow(performance.now()), 100);
+    return () => window.clearInterval(interval);
+  }, [clock]);
+
+  // A new clock can start after the previous display tick.
+  return getElapsedMs(clock, Math.max(now, clock.startedAtMs ?? 0));
+}
+
+interface TurnTimingPanelProps {
+  session: PlaySession;
   match: MatchState;
+  roundTiming: TimingStats;
+  matchTiming: TimingStats;
+  onTogglePause: () => void;
+}
+
+function TurnTimingPanel({
+  session, match, roundTiming, matchTiming, onTogglePause,
+}: TurnTimingPanelProps) {
+  const elapsed = useLiveElapsed(session.clock);
+  const playing = match.status === 'PLAYING';
+  const pending = playing ? elapsed : 0;
+
+  return (
+    <section className="panel turn-timing" aria-label="Live turn clock">
+      <div className="turn-timing-heading">
+        <div>
+          <h2>Turn time{session.replay ? ' (live game)' : ''}</h2>
+          <strong className="clock-value">{playing ? formatTime(elapsed) : '—'}</strong>
+          <p className="muted">
+            {!playing ? 'Round finished' :
+              session.replay ? 'Frozen during replay' :
+              session.manuallyPaused ? 'Paused' :
+              coloredPlayerName(match, match.game.currentPlayer)}
+          </p>
+        </div>
+        <button
+          className="session-button"
+          type="button"
+          disabled={!playing || session.replay !== null}
+          onClick={onTogglePause}
+        >
+          {session.manuallyPaused ? 'Resume' : 'Pause'}
+        </button>
+      </div>
+      <div className="clock-totals">
+        <div><span>Round time</span><strong>{formatTime(roundTiming.totalMs + pending)}</strong></div>
+        <div><span>Match time</span><strong>{formatTime(matchTiming.totalMs + pending)}</strong></div>
+      </div>
+    </section>
+  );
+}
+
+interface TimingPanelProps {
+  round: RoundNumber;
+  roundTiming: TimingStats;
+  matchTiming: TimingStats;
+  replaying: boolean;
+}
+
+function TimingPanel({ round, roundTiming, matchTiming, replaying }: TimingPanelProps) {
+  return (
+    <section className="panel timing-panel">
+      <h2>Timing statistics{replaying ? ' (live game)' : ''}</h2>
+      <p className="muted">Completed moves only. Round {round} / 2.</p>
+      {PLAYER_IDS.map((id) => {
+        const roundStats = roundTiming.players[id];
+        const matchStats = matchTiming.players[id];
+        return (
+          <div className="timing-player" key={id}>
+            <strong>{playerName(id)}</strong>
+            <div className="detail-row"><span>Round moves</span><strong>{roundStats.moveCount}</strong></div>
+            <div className="detail-row"><span>Round total</span><strong>{formatTime(roundStats.totalMs)}</strong></div>
+            <div className="detail-row"><span>Round average</span><strong>{formatTime(roundStats.averageMs)}</strong></div>
+            <div className="detail-row"><span>Fastest / slowest</span><strong>{formatTime(roundStats.minMs)} / {formatTime(roundStats.maxMs)}</strong></div>
+            <div className="detail-row"><span>Match total</span><strong>{formatTime(matchStats.totalMs)}</strong></div>
+            <div className="detail-row"><span>Match average</span><strong>{formatTime(matchStats.averageMs)}</strong></div>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+interface HistoryControlsProps {
+  session: PlaySession;
+  onNavigate: (moveNumber: number) => void;
+  onReplay: (round: RoundNumber, moveNumber: number) => void;
+  onExitReplay: () => void;
+  onContinue: () => void;
+}
+
+function HistoryControls({
+  session, onNavigate, onReplay, onExitReplay, onContinue,
+}: HistoryControlsProps) {
+  const { history, replay } = session;
+  const round = replay?.round ?? history.active.roundNumber;
+  const timeline = getRoundTimeline(history, round)!;
+  const cursor = replay?.moveNumber ?? timeline.cursor;
+  const latest = timeline.moves.length;
+  const archived = round !== history.active.roundNumber;
+  const go = (moveNumber: number) =>
+    replay ? onReplay(round, moveNumber) : onNavigate(moveNumber);
+  return (
+    <section className={`panel history-controls${replay ? ' replay-controls' : ''}`}>
+      <div className="panel-heading">
+        <h2>{replay ? 'Replay · read-only' : 'History navigation'}</h2>
+        <span className="muted history-position">Round {round} · {cursor} / {latest}</span>
+      </div>
+      <div className="history-nav-buttons">
+        <button type="button" className="session-button" disabled={cursor === 0} onClick={() => go(0)}>First</button>
+        <button type="button" className="session-button" disabled={replay ? cursor === 0 : !canUndo(history)} onClick={() => go(cursor - 1)}>{replay ? 'Previous' : 'Undo'}</button>
+        <button type="button" className="session-button" disabled={replay ? cursor === latest : !canRedo(history)} onClick={() => go(cursor + 1)}>{replay ? 'Next' : 'Redo'}</button>
+        <button type="button" className="session-button" disabled={cursor === latest} onClick={() => go(latest)}>Latest</button>
+      </div>
+      {replay ? (
+        <>
+          <div className="replay-actions">
+            <button type="button" className="session-button" onClick={onExitReplay}>Return to game</button>
+            {!archived && <button type="button" className="session-button session-primary" onClick={onContinue}>Continue from here</button>}
+          </div>
+          {archived && <p className="muted">This round is archived and cannot be changed.</p>}
+        </>
+      ) : canRedo(history) ? (
+        <p className="muted">Future moves can be redone until a new move is confirmed.</p>
+      ) : null}
+    </section>
+  );
+}
+
+interface MoveHistoryProps {
+  history: MatchHistory;
   historyRound: RoundNumber;
+  replay: PlaySession['replay'];
   onRoundChange: (round: RoundNumber) => void;
+  onReplay: (round: RoundNumber, moveNumber: number) => void;
 }
 
 function MoveHistory({
-  match,
-  historyRound,
-  onRoundChange,
+  history, historyRound, replay, onRoundChange, onReplay,
 }: MoveHistoryProps) {
-  const completedRound =
-    match.roundResults.find(
-      (round) =>
-        round.roundNumber === historyRound,
-    );
-
-  const historyGame: GameState =
-    completedRound?.finalGame ?? match.game;
-
-  const historyColors =
-    completedRound?.playerColors ??
-    match.playerColors;
+  const timeline = getRoundTimeline(history, historyRound);
+  if (!timeline) return null;
+  const historyColors = timeline.frames[0].playerColors;
+  const displayedMove = replay
+    ? replay.round === historyRound ? replay.moveNumber : null
+    : historyRound === history.active.roundNumber ? timeline.cursor : null;
 
   return (
     <section className="panel">
       <div className="panel-heading">
         <h2>Move history</h2>
-
-        <span className="muted">
-          {historyGame.moveNumber}
-        </span>
+        <span className="muted">{timeline.cursor} / {timeline.moves.length}</span>
       </div>
-
       <div className="history-round-tabs">
         {ROUND_NUMBERS.map((roundNumber) => (
           <button
             type="button"
             key={roundNumber}
-            disabled={
-              roundNumber > match.roundNumber
-            }
-            aria-pressed={
-              historyRound === roundNumber
-            }
-            className={[
-              'history-round-tab',
-              historyRound === roundNumber
-                ? 'history-round-active'
-                : '',
-            ]
-              .filter(Boolean)
-              .join(' ')}
-            onClick={() =>
-              onRoundChange(roundNumber)
-            }
+            disabled={getRoundTimeline(history, roundNumber) === null}
+            aria-pressed={historyRound === roundNumber}
+            className={`history-round-tab${historyRound === roundNumber ? ' history-round-active' : ''}`}
+            onClick={() => onRoundChange(roundNumber)}
           >
             Round {roundNumber}
           </button>
         ))}
       </div>
-
       <p className="muted">
         A: {colorName(historyColors.PLAYER_A)}
-        {' · B: '}
-        {colorName(historyColors.PLAYER_B)}
+        {' · B: '}{colorName(historyColors.PLAYER_B)}
       </p>
-
-      {historyGame.history.length === 0 ? (
-        <p className="muted">
-          No moves yet.
-        </p>
-      ) : (
-        <div className="move-history">
-          {[...historyGame.history]
-            .reverse()
-            .map((move) => {
-              const playerId: PlayerId =
-                historyColors.PLAYER_A ===
-                move.player
-                  ? 'PLAYER_A'
-                  : 'PLAYER_B';
-
-              return (
-                <div
-                  className="history-entry"
-                  key={move.moveNumber}
-                >
-                  <span className="history-number">
-                    {move.moveNumber}.
-                  </span>
-
-                  <span
-                    className={`player-dot small ${move.player.toLowerCase()}`}
-                  />
-
-                  <span
-                    className="history-player"
-                    title={playerName(playerId)}
-                  >
-                    {playerId === 'PLAYER_A'
-                      ? 'A'
-                      : 'B'}
-                  </span>
-
-                  <span
-                    className="history-symbol"
-                    title={movementName(
-                      move.sourceTile,
-                    )}
-                  >
-                    {tileSymbols[move.sourceTile]}
-                  </span>
-
-                  <strong
-                    className={
-                      move.capturedPiece
-                        ? 'red-text'
-                        : ''
-                    }
-                  >
-                    {coordinate(move.from)}
-                    {' '}
-                    {move.capturedPiece
-                      ? '×'
-                      : '→'}
-                    {' '}
-                    {coordinate(move.to)}
-                  </strong>
-
-                  {move.destinationTile ===
-                    'KEIZAR' && (
-                      <span
-                        className="history-keizar"
-                        title="Keizár occupied"
-                      >
-                        ✦
-                      </span>
-                    )}
-                </div>
-              );
-            })}
-        </div>
-      )}
+      <div className="move-history">
+        {[...timeline.moves].reverse().map((move) => (
+          <button
+            type="button"
+            className={[
+              'history-entry', 'history-replay-entry',
+              move.moveNumber === displayedMove ? 'history-current' : '',
+              move.moveNumber > timeline.cursor ? 'history-future' : '',
+            ].filter(Boolean).join(' ')}
+            key={move.moveNumber}
+            aria-pressed={move.moveNumber === displayedMove}
+            aria-label={`Replay move ${move.moveNumber}: ${playerName(move.playerId)}, ${coordinate(move.from)} to ${coordinate(move.to)}, ${formatTime(move.durationMs)}`}
+            onClick={() => onReplay(historyRound, move.moveNumber)}
+          >
+            <span className="history-number">{move.moveNumber}.</span>
+            <span className={`player-dot small ${move.player.toLowerCase()}`} />
+            <span className="history-player" title={playerName(move.playerId)}>{move.playerId === 'PLAYER_A' ? 'A' : 'B'}</span>
+            <span className="history-symbol" title={movementName(move.sourceTile)}>{tileSymbols[move.sourceTile]}</span>
+            <strong className={move.capturedPiece ? 'red-text' : ''}>
+              {coordinate(move.from)} {move.capturedPiece ? '×' : '→'} {coordinate(move.to)}
+            </strong>
+            {move.destinationTile === 'KEIZAR' && <span className="history-keizar" title="Keizár occupied">✦</span>}
+            <span className="history-duration">{formatTime(move.durationMs)}</span>
+          </button>
+        ))}
+        <button
+          type="button"
+          className={`history-entry history-replay-entry initial-entry${displayedMove === 0 ? ' history-current' : ''}`}
+          aria-pressed={displayedMove === 0}
+          onClick={() => onReplay(historyRound, 0)}
+        >
+          <span className="history-number">0.</span> Initial position
+        </button>
+      </div>
+      {timeline.moves.length === 0 && <p className="muted">No moves yet.</p>}
     </section>
   );
 }
 
 function App() {
-  const [match, setMatch] =
-    useState<MatchState>(
-      () => createMatch(DEFAULT_SEED),
-    );
+  const [session, setSession] = useState<PlaySession>(
+    () => createPlaySession(createMatch(DEFAULT_SEED), performance.now()),
+  );
+
+  const liveMatch = useMemo(() => getActiveMatch(session.history), [session.history]);
+  const match = useMemo(() => getDisplayedMatch(session), [session]);
+  const roundTiming = useMemo(
+    () => getRoundTimingStats(session.history, liveMatch.roundNumber),
+    [session.history, liveMatch.roundNumber],
+  );
+  const matchTiming = useMemo(() => getMatchTimingStats(session.history), [session.history]);
+  const replaying = session.replay !== null;
+  const boardLocked = isBoardLocked(session);
 
   const [seedInput, setSeedInput] =
     useState(String(DEFAULT_SEED));
@@ -878,6 +998,8 @@ function App() {
 
   const [errorMessage, setErrorMessage] =
     useState<string | null>(null);
+
+  const [moveError, setMoveError] = useState<string | null>(null);
 
   const [historyRound, setHistoryRound] =
     useState<RoundNumber>(1);
@@ -898,13 +1020,13 @@ function App() {
 
   const legalMoves = useMemo(
     () =>
-      selectedPosition
+      selectedPosition && !boardLocked
         ? getMatchLegalMoves(
             match,
             selectedPosition,
           )
         : [],
-    [match, selectedPosition],
+    [match, selectedPosition, boardLocked],
   );
 
   const captureCount = legalMoves.filter(
@@ -914,10 +1036,11 @@ function App() {
   ).length;
 
   function startMatch(seed: number) {
-    setMatch(createMatch(seed));
+    setSession(createPlaySession(createMatch(seed), performance.now()));
     setSeedInput(String(seed));
     setSelectedPosition(null);
     setErrorMessage(null);
+    setMoveError(null);
     setHistoryRound(1);
   }
 
@@ -949,16 +1072,17 @@ function App() {
   }
 
   function restart() {
-    startMatch(match.seed);
+    startMatch(liveMatch.seed);
   }
 
   function clearSelection() {
     setSelectedPosition(null);
     setErrorMessage(null);
+    setMoveError(null);
   }
 
   function handleNextRound() {
-    const result = startNextRound(match);
+    const result = startSessionNextRound(session, performance.now());
 
     if (!result.success) {
       setErrorMessage(
@@ -968,65 +1092,104 @@ function App() {
       return;
     }
 
-    setMatch(result.state);
-    setSelectedPosition(null);
-    setErrorMessage(null);
+    setSession(result.state);
+    clearSelection();
     setHistoryRound(2);
   }
 
-  function handleSquareClick(
-    position: Position,
-  ) {
-    if (roundFinished) {
-      return;
-    }
+  function handleTogglePause() {
+    const now = performance.now();
+    const next = session.manuallyPaused
+      ? resumeSession(session, now)
+      : pauseSession(session, now);
+    if (next === session) return;
+    setSession(next);
+    clearSelection();
+  }
 
+  function handleNavigate(moveNumber: number) {
+    const next = navigateSession(session, moveNumber, performance.now());
+    if (next === session) return;
+    setSession(next);
+    setHistoryRound(next.history.active.roundNumber);
+    clearSelection();
+  }
+
+  function handleReplay(round: RoundNumber, moveNumber: number) {
+    const next = enterReplay(session, round, moveNumber, performance.now());
+    if (next === session) return;
+    setSession(next);
+    setHistoryRound(round);
+    clearSelection();
+  }
+
+  function handleHistoryRound(round: RoundNumber) {
+    if (session.replay) {
+      const timeline = getRoundTimeline(session.history, round);
+      if (timeline) handleReplay(round, timeline.cursor);
+    } else {
+      setHistoryRound(round);
+    }
+  }
+
+  function handleExitReplay() {
+    const next = exitReplay(session, performance.now());
+    setSession(next);
+    setHistoryRound(next.history.active.roundNumber);
+    clearSelection();
+  }
+
+  function handleContinue() {
+    const next = continueFromReplay(session, performance.now());
+    if (next === session) return;
+    setSession(next);
+    setHistoryRound(next.history.active.roundNumber);
+    clearSelection();
+  }
+
+  function handleSquareClick(position: Position) {
+    if (boardLocked) return;
     setErrorMessage(null);
+    setMoveError(null);
 
-    // Execute legal moves before selection.
-    // This also handles captures.
-    if (
-      selectedPosition &&
-      legalMoves.some((target) =>
-        samePosition(target, position),
-      )
-    ) {
-      const result = applyMatchMove(
-        match,
-        selectedPosition,
-        position,
-      );
-
-      if (result.success) {
-        setMatch(result.state);
-        setSelectedPosition(null);
-      } else {
-        setErrorMessage(
-          `Move rejected: ${result.error}`,
-        );
-      }
-
-      return;
-    }
-
-    if (
-      samePosition(selectedPosition, position)
-    ) {
+    if (samePosition(selectedPosition, position)) {
       clearSelection();
       return;
     }
 
-    const cell =
-      game.board[position.row][position.col];
-
-    if (
-      cell.piece?.color === game.currentPlayer
-    ) {
+    const cell = game.board[position.row][position.col];
+    if (cell.piece?.color === game.currentPlayer) {
       setSelectedPosition(position);
       return;
     }
 
-    clearSelection();
+    if (!selectedPosition) return;
+
+    // Always use the rules engine; the visual suggestions are not validation.
+    let result = playSessionMove(
+      session, selectedPosition, position, performance.now(),
+    );
+
+    if (!result.success && result.error === 'FUTURE_MOVES_EXIST') {
+      const count = session.history.active.moves.length - session.history.active.cursor;
+      if (!window.confirm(
+        `This move will replace ${count} future move(s). Continue?`,
+      )) return;
+
+      result = playSessionMove(
+        session, selectedPosition, position, performance.now(), true,
+      );
+    }
+
+    if (result.success) {
+      setSession(result.state);
+      setHistoryRound(result.state.history.active.roundNumber);
+      clearSelection();
+    } else {
+      setMoveError(result.error === 'ILLEGAL_MOVE'
+        ? 'Illegal move.'
+        : `Move rejected: ${result.error}`);
+    }
   }
 
   return (
@@ -1034,7 +1197,7 @@ function App() {
       <header className="app-header">
         <div>
           <p className="eyebrow">
-            PROTOTYPE 0.5
+            PROTOTYPE 0.5 · HISTORY &amp; TIMING
           </p>
 
           <h1>
@@ -1108,13 +1271,23 @@ function App() {
           <div
             className={[
               'game-status',
-              roundFinished ? 'finished' : '',
+              roundFinished && !replaying ? 'finished' : '',
             ]
               .filter(Boolean)
               .join(' ')}
             role="status"
           >
-            {roundFinished && game.winner ? (
+            {replaying ? (
+              <div>
+                <strong>Replay · Round {match.roundNumber}</strong>
+                <p>Position after move {game.moveNumber} · Board locked</p>
+              </div>
+            ) : session.manuallyPaused && !roundFinished ? (
+              <div>
+                <strong>Game paused</strong>
+                <p>{coloredPlayerName(match, game.currentPlayer)} to move · Board locked</p>
+              </div>
+            ) : roundFinished && game.winner ? (
               <>
                 <span className="victory-icon">
                   ★
@@ -1162,19 +1335,39 @@ function App() {
             )}
           </div>
 
-          <MatchResultPanel
-            match={match}
-            onNextRound={handleNextRound}
-            onRestart={restart}
-          />
+          <div className="session-controls-layout">
+            <TurnTimingPanel
+              session={session}
+              match={liveMatch}
+              roundTiming={roundTiming}
+              matchTiming={matchTiming}
+              onTogglePause={handleTogglePause}
+            />
+
+            <HistoryControls
+              session={session}
+              onNavigate={handleNavigate}
+              onReplay={handleReplay}
+              onExitReplay={handleExitReplay}
+              onContinue={handleContinue}
+            />
+          </div>
+
+          {!replaying && (
+            <MatchResultPanel
+              match={match}
+              onNextRound={handleNextRound}
+              onRestart={restart}
+            />
+          )}
+
+          {moveError && <div className="error-message" role="alert">{moveError}</div>}
 
           <div className="board-frame">
             <div
               className={[
                 'board',
-                roundFinished
-                  ? 'board-finished'
-                  : '',
+                boardLocked ? 'board-finished' : '',
               ]
                 .filter(Boolean)
                 .join(' ')}
@@ -1209,11 +1402,11 @@ function App() {
                       cell.piece !== null
                     }
                     selectable={
-                      !roundFinished &&
+                      !boardLocked &&
                       cell.piece?.color ===
                         game.currentPlayer
                     }
-                    disabled={roundFinished}
+                    disabled={boardLocked}
                     onClick={handleSquareClick}
                   />
                 );
@@ -1377,9 +1570,13 @@ function App() {
               </>
             ) : (
               <p className="muted">
-                {matchFinished
-                  ? 'The match has finished.'
-                  : roundFinished
+                {replaying
+                  ? 'Read-only replay.'
+                  : session.manuallyPaused && !roundFinished
+                    ? 'Resume the game to move.'
+                    : matchFinished
+                      ? 'The match has finished.'
+                      : roundFinished
                     ? 'The round has finished.'
                     : `Select a ${colorName(
                         game.currentPlayer,
@@ -1389,9 +1586,18 @@ function App() {
           </section>
 
           <MoveHistory
-            match={match}
+            history={session.history}
             historyRound={historyRound}
-            onRoundChange={setHistoryRound}
+            replay={session.replay}
+            onRoundChange={handleHistoryRound}
+            onReplay={handleReplay}
+          />
+
+          <TimingPanel
+            round={liveMatch.roundNumber}
+            roundTiming={roundTiming}
+            matchTiming={matchTiming}
+            replaying={replaying}
           />
 
           <section className="panel">
@@ -1422,11 +1628,13 @@ function App() {
               <span>Status</span>
 
               <strong>
-                {matchFinished
-                  ? 'Finished'
-                  : roundFinished
-                    ? 'Between rounds'
-                    : 'Playing'}
+                {replaying
+                  ? 'Replay'
+                  : matchFinished
+                    ? 'Finished'
+                    : roundFinished
+                      ? 'Between rounds'
+                      : session.manuallyPaused ? 'Paused' : 'Playing'}
               </strong>
             </div>
 
@@ -1442,7 +1650,7 @@ function App() {
       </div>
 
       <footer className="app-footer">
-        Keizár Digital · Local match prototype · v0.5
+        Keizár Digital · v0.5 · History &amp; timing development build
       </footer>
     </main>
   );
